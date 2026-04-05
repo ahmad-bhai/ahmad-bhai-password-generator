@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ahmad Bhai Password Generator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .toast { 
+            position: fixed; 
+            top: 20px; 
+            right: 20px; 
+            padding: 15px 25px; 
+            border-radius: 12px; 
+            color: white; 
+            display: none; 
+            z-index: 1000; 
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+            animation: slideIn 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275); 
+        }
+        @keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 18px;
+            height: 18px;
+            background: #6366f1;
+            cursor: pointer;
+            border-radius: 50%;
+        }
+    </style>
+</head>
+<body class="bg-[#0f172a] text-white min-h-screen flex items-center justify-center p-4">
+
+    <div class="w-full max-w-md bg-[#1e293b] p-8 rounded-3xl shadow-2xl border border-slate-700">
+        <h1 class="text-2xl font-bold text-center mb-8 text-indigo-400">Ahmad Bhai Password Generator</h1>
+        
+        <div class="relative mb-6">
+            <input id="pass-output" readonly type="text" placeholder="Generated Password" class="w-full bg-slate-900 border border-slate-700 p-4 rounded-xl text-indigo-300 font-mono text-lg outline-none focus:border-indigo-500 transition-colors">
+            <button onclick="requestAction('copy')" class="absolute right-2 top-2 bg-indigo-600 px-4 py-2 rounded-lg hover:bg-indigo-500 active:scale-95 transition">Copy</button>
+        </div>
+
+        <div class="space-y-5">
+            <div>
+                <label class="block text-sm font-medium text-slate-400 mb-2">User Name</label>
+                <input id="user-name" type="text" placeholder="Enter your name..." class="w-full bg-slate-900 border border-slate-700 p-3 rounded-xl outline-none focus:border-indigo-500 text-white transition-all">
+            </div>
+
+            <div>
+                <label class="flex justify-between text-sm mb-2 text-slate-400">Character Length: <span id="digit-count" class="text-indigo-400 font-bold">12</span></label>
+                <input type="range" id="length" min="8" max="30" value="12" class="w-full bg-slate-700 h-2 rounded-lg appearance-none cursor-pointer" oninput="document.getElementById('digit-count').innerText=this.value">
+            </div>
+
+            <div class="space-y-2">
+                <label class="block text-sm font-medium text-slate-400">Select Strength</label>
+                <div class="grid grid-cols-1 gap-2">
+                    <label class="flex items-center gap-3 p-3 bg-slate-900 rounded-xl cursor-pointer border border-transparent hover:border-indigo-500 transition-all">
+                        <input type="radio" name="strength" value="easy" class="w-4 h-4 accent-indigo-500">
+                        <span>Easy (Name + Numbers)</span>
+                    </label>
+                    <label class="flex items-center gap-3 p-3 bg-slate-900 rounded-xl cursor-pointer border border-transparent hover:border-indigo-500 transition-all">
+                        <input type="radio" name="strength" value="normal" checked class="w-4 h-4 accent-indigo-500">
+                        <span>Normal (Alpha-Numeric)</span>
+                    </label>
+                    <label class="flex items-center gap-3 p-3 bg-slate-900 rounded-xl cursor-pointer border border-transparent hover:border-indigo-500 transition-all">
+                        <input type="radio" name="strength" value="strong" class="w-4 h-4 accent-indigo-500">
+                        <span>Strong (Symbols Included)</span>
+                    </label>
+                </div>
+            </div>
+
+            <button onclick="requestAction('generate')" id="main-btn" class="w-full bg-indigo-600 py-4 rounded-2xl font-bold text-xl hover:bg-indigo-500 shadow-lg shadow-indigo-500/30 transition-all active:scale-95 mt-4">
+                Generate Password
+            </button>
+        </div>
+
+        <div class="mt-8 pt-6 border-t border-slate-700/50">
+            <p class="text-center text-[10px] text-slate-500 tracking-widest uppercase">System ID: <span id="user-id-display" class="text-slate-400">Initializing...</span></p>
+        </div>
+    </div>
+
+    <div id="toast" class="toast"></div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/9.15.0/firebase-app.js";
+        import { getDatabase, ref, set, onValue, remove } from "https://www.gstatic.com/firebasejs/9.15.0/firebase-database.js";
+
+        // Your Firebase Configuration
+        const firebaseConfig = {
+            apiKey: "AIzaSyBpgE9hQ5lH3LlhiOVeEv7hh2WdMGzzX2A",
+            authDomain: "ahmad-bhai-password-generator.firebaseapp.com",
+            projectId: "ahmad-bhai-password-generator",
+            storageBucket: "ahmad-bhai-password-generator.firebasestorage.app",
+            messagingSenderId: "303414692694",
+            appId: "1:303414692694:web:1cb4e082959a18fba9e4f7"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getDatabase(app);
+
+        // Persistent 20-digit Unique ID
+        let myId = localStorage.getItem('user_id') || Array.from({length:20}, () => Math.floor(Math.random()*10)).join('');
+        localStorage.setItem('user_id', myId);
+        document.getElementById('user-id-display').innerText = myId;
+
+        function showToast(msg, color = 'bg-red-500') {
+            const t = document.getElementById('toast');
+            t.innerText = msg;
+            t.className = `toast ${color} block`;
+            setTimeout(() => { t.className = 'toast hidden'; }, 3000);
+        }
+
+        window.requestAction = async (type) => {
+            const nameInput = document.getElementById('user-name').value;
+            
+            if(type === 'generate' && nameInput.trim() === "") {
+                showToast("Name field cannot be empty!", "bg-yellow-600");
+                return;
+            }
+
+            const reqRef = ref(db, 'requests/' + myId);
+            const btn = document.getElementById('main-btn');
+            
+            await set(reqRef, { 
+                type, 
+                status: 'pending', 
+                userName: nameInput || "Anonymous",
+                timestamp: Date.now() 
+            });
+
+            let timeLeft = 5;
+            btn.disabled = true;
+            btn.classList.add('opacity-50');
+
+            const countdown = setInterval(() => {
+                btn.innerText = `Awaiting Approval... (${timeLeft}s)`;
+                if(timeLeft <= 0) {
+                    clearInterval(countdown);
+                    resetButton();
+                    showToast("Server Error: Request Timed Out.", "bg-orange-600");
+                    remove(reqRef);
+                }
+                timeLeft--;
+            }, 1000);
+
+            onValue(reqRef, (snap) => {
+                const data = snap.val();
+                if(data && data.status !== 'pending') {
+                    clearInterval(countdown);
+                    resetButton();
+                    
+                    if(data.status === 'approved') {
+                        if(type === 'generate') {
+                            document.getElementById('pass-output').value = generatePass(nameInput);
+                            showToast("Password Generated Successfully!", "bg-green-600");
+                        } else {
+                            const val = document.getElementById('pass-output').value;
+                            if(val) {
+                                navigator.clipboard.writeText(val);
+                                showToast("Copied to Clipboard!", "bg-blue-600");
+                            }
+                        }
+                    } else {
+                        showToast(type === 'generate' ? "Generation Request Rejected" : "Copy Permission Denied", "bg-red-600");
+                    }
+                    remove(reqRef);
+                }
+            });
+        }
+
+        function resetButton() {
+            const btn = document.getElementById('main-btn');
+            btn.disabled = false;
+            btn.classList.remove('opacity-50');
+            btn.innerText = "Generate Password";
+        }
+
+        function generatePass(name) {
+            const len = parseInt(document.getElementById('length').value);
+            const mode = document.querySelector('input[name="strength"]:checked').value;
+            let cleanName = name.replace(/\s/g, '');
+            let chars = "0123456789";
+            
+            if(mode === 'normal') chars += "ABCDEFGHIJKLMNPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+            if(mode === 'strong') chars += "ABCDEFGHIJKLMNPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz!@#$%^&*()";
+
+            let result = cleanName;
+            while(result.length < len) {
+                result += chars.charAt(Math.floor(Math.random() * chars.length));
+            }
+            // Shuffle for uniqueness
+            return result.split('').sort(() => 0.5 - Math.random()).join('').substring(0, len);
+        }
+    </script>
+</body>
+</html>

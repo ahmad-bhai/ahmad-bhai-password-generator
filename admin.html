@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Panel - Ahmad Bhai</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-[#0f172a] text-white min-h-screen p-6">
+
+    <div id="login-box" class="max-w-md mx-auto mt-20 bg-[#1e293b] p-8 rounded-2xl border border-slate-700">
+        <h2 class="text-2xl font-bold mb-6 text-center text-red-500">Admin Login</h2>
+        <input id="email" type="email" placeholder="Admin Email" class="w-full bg-slate-900 border border-slate-700 p-3 rounded-lg mb-4 outline-none">
+        <input id="pass" type="password" placeholder="Password" class="w-full bg-slate-900 border border-slate-700 p-3 rounded-lg mb-6 outline-none">
+        <button id="login-btn" class="w-full bg-red-600 py-3 rounded-lg font-bold hover:bg-red-500 transition">Access Panel</button>
+    </div>
+
+    <div id="dashboard" class="max-w-4xl mx-auto hidden">
+        <div class="flex justify-between items-center mb-8 bg-slate-800 p-4 rounded-xl">
+            <h2 class="text-xl font-bold text-red-400">Control Dashboard</h2>
+            <button id="logout-btn" class="bg-slate-700 px-4 py-2 rounded-lg text-sm">Logout</button>
+        </div>
+
+        <div id="request-container" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/9.15.0/firebase-app.js";
+        import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/9.15.0/firebase-auth.js";
+        import { getDatabase, ref, onValue, update } from "https://www.gstatic.com/firebasejs/9.15.0/firebase-database.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyBpgE9hQ5lH3LlhiOVeEv7hh2WdMGzzX2A",
+            authDomain: "ahmad-bhai-password-generator.firebaseapp.com",
+            projectId: "ahmad-bhai-password-generator",
+            storageBucket: "ahmad-bhai-password-generator.firebasestorage.app",
+            messagingSenderId: "303414692694",
+            appId: "1:303414692694:web:1cb4e082959a18fba9e4f7"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getDatabase(app);
+
+        // Login Logic
+        document.getElementById('login-btn').onclick = () => {
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('pass').value;
+            signInWithEmailAndPassword(auth, email, password).catch(err => alert("Wrong Credentials"));
+        };
+
+        // Auth State Check
+        onAuthStateChanged(auth, (user) => {
+            if (user) {
+                document.getElementById('login-box').classList.add('hidden');
+                document.getElementById('dashboard').classList.remove('hidden');
+                loadRequests();
+            } else {
+                document.getElementById('login-box').classList.remove('hidden');
+                document.getElementById('dashboard').classList.add('hidden');
+            }
+        });
+
+        // Logout
+        document.getElementById('logout-btn').onclick = () => signOut(auth);
+
+        function loadRequests() {
+            onValue(ref(db, 'requests'), (snap) => {
+                const container = document.getElementById('request-container');
+                container.innerHTML = '';
+                const data = snap.val();
+                
+                if(!data) {
+                    container.innerHTML = '<p class="col-span-full text-center text-slate-500 py-10">No active requests...</p>';
+                    return;
+                }
+
+                Object.keys(data).forEach(id => {
+                    const req = data[id];
+                    if(req.status !== 'pending') return;
+
+                    const card = document.createElement('div');
+                    card.className = "bg-[#1e293b] p-6 rounded-2xl border border-slate-700 shadow-xl";
+                    card.innerHTML = `
+                        <p class="text-[10px] text-indigo-400 font-mono mb-2">UID: ${id}</p>
+                        <h3 class="text-lg font-bold mb-4 uppercase">Request: <span class="text-white">${req.type}</span></h3>
+                        <div class="flex gap-3">
+                            <button onclick="approve('${id}', 'approved')" class="flex-1 bg-green-600 py-2 rounded-lg font-bold hover:bg-green-500">Allow</button>
+                            <button onclick="approve('${id}', 'rejected')" class="flex-1 bg-red-600 py-2 rounded-lg font-bold hover:bg-red-500">Not Allow</button>
+                        </div>
+                    `;
+                    container.appendChild(card);
+                });
+            });
+        }
+
+        window.approve = (id, status) => {
+            update(ref(db, 'requests/' + id), { status });
+        };
+    </script>
+</body>
+</html>
